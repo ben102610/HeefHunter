@@ -25,7 +25,7 @@
     canvas { display:block; width:100%; height:auto; touch-action:manipulation; }
     .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; background:#070810c9; }
     .overlay.hidden { display:none; }
-    .overlay h2 { margin:0 0 8px; color:var(--gold); font-size:clamp(2rem,7vw,3.8rem); text-shadow:3px 3px #642e00; }
+    .overlay h2 { margin:0 0 8px; color:var(--gold); font-size:clamp(2rem,7vw,3.8rem); text-shadow:3px 3px #642e00; }\n.overlay h2.gameover-title { max-width:95%; font-size:clamp(2.2rem,8.5vw,5.6rem); line-height:.98; letter-spacing:1px; text-wrap:balance; text-shadow:4px 4px 0 #642e00, 0 0 22px #f4c54288; }
     .overlay p { margin:4px 0 18px; font:700 14px/1.5 Arial,sans-serif; color:#e4e6ed; }
     button { border:0; border-radius:9px; padding:12px 24px; color:#17120a; background:linear-gradient(#ffe17a,#d99a16); font:900 16px Impact, sans-serif; letter-spacing:1px; cursor:pointer; box-shadow:0 4px 0 #80560c; }
     button:active { transform:translateY(2px); box-shadow:0 2px 0 #80560c; }
@@ -82,9 +82,9 @@
     else if(boost>0 && player.vy> -500){player.vy=-1150;}
   }
   function start(){if(running)return; score=0;beers=0;speed=285;spawnBeer=1;spawnCig=5;spawnObstacle=1.2;boost=0;drunk=0;bubbleTimer=0;objects=[];particles=[];player.y=ground-player.h;player.vy=0;player.onGround=true;over=false;running=true;$('overlay').classList.add('hidden');updateHud();}
-  function endGame(){running=false;over=true;best=Math.max(best,Math.floor(score));localStorage.setItem('hh8best',best);$('best').textContent=best;$('overlay').innerHTML='<h2>GAME OVER</h2><p>Und wieder de Arsch voll bekomme<br>Score: '+Math.floor(score)+' · Bier: '+beers+'</p><button id="againBtn">NOCHMAL</button>';$('overlay').classList.remove('hidden');$('againBtn').addEventListener('click',start);}
+  function endGame(){running=false;over=true;best=Math.max(best,Math.floor(score));localStorage.setItem('hh8best',best);$('best').textContent=best;$('overlay').innerHTML='<h2 class="gameover-title">Und schon wieder de Arsch voll bekomme</h2><p>GAME OVER<br>Score: '+Math.floor(score)+' · Bier: '+beers+'</p><button id="againBtn">NOCHMAL</button>';$('overlay').classList.remove('hidden');$('againBtn').addEventListener('click',start);}
   function updateHud(){$('score').textContent=Math.floor(score);$('beerCount').textContent=beers+' 🍺';$('level').textContent=levels[Math.min(9,Math.floor(drunk))];$('boostBar').style.width=(boost/5*100)+'%';}
-  function add(type){objects.push({type,x:W+30,y:type==='beer'?ground-94:type==='cig'?ground-105:ground-65,phase:rand(0,6)});}
+  function add(type){objects.push({type,x:W+30,y:type==='beer'?ground-94:type==='cig'?ground-105:ground,phase:rand(0,6)});}
   function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
   function drawBackground(dt){
     const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#111426');g.addColorStop(1,'#282033');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
