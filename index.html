@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090d">
+  <title>HEEF HUNTER</title>
+  <style>
+    :root { color-scheme: dark; --gold:#f4c542; --blue:#0876d1; }
+    * { box-sizing:border-box }
+    body {
+      margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+      padding:18px; background:radial-gradient(ellipse at 50% 0%,#202033 0,#09090d 58%);
+      color:#fff; font-family:Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+    }
+    .wrap { width:min(100%,1000px); }
+    header { display:flex; justify-content:space-between; align-items:end; gap:12px; margin:0 0 12px; }
+    h1 { margin:0; color:var(--gold); font-size:clamp(2rem,7vw,4rem); letter-spacing:3px; text-shadow:3px 3px 0 #7b3f00,0 0 18px #f4c54255; }
+    .sub { color:#9da3b4; font:700 11px/1.3 Arial,sans-serif; letter-spacing:2px; text-align:right; }
+    .hud { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .stat { flex:1; min-width:90px; padding:9px 12px; border:1px solid #ffffff20; border-radius:10px; background:#11131bdc; }
+    .stat small { display:block; color:#aeb4c3; font:700 10px Arial,sans-serif; letter-spacing:1px; }
+    .stat strong { display:block; color:var(--gold); font-size:22px; }
+    .gamebox { position:relative; border:2px solid #d5a92b; border-radius:15px; overflow:hidden; box-shadow:0 0 30px #e4ad2733; background:#10121c; }
+    canvas { display:block; width:100%; height:auto; touch-action:manipulation; }
+    .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; background:#070810c9; }
+    .overlay.hidden { display:none; }
+    .overlay h2 { margin:0 0 8px; color:var(--gold); font-size:clamp(2rem,7vw,3.8rem); text-shadow:3px 3px #642e00; }
+    .overlay p { margin:4px 0 18px; font:700 14px/1.5 Arial,sans-serif; color:#e4e6ed; }
+    button { border:0; border-radius:9px; padding:12px 24px; color:#17120a; background:linear-gradient(#ffe17a,#d99a16); font:900 16px Impact, sans-serif; letter-spacing:1px; cursor:pointer; box-shadow:0 4px 0 #80560c; }
+    button:active { transform:translateY(2px); box-shadow:0 2px 0 #80560c; }
+    .controls { display:flex; justify-content:center; gap:10px; margin-top:12px; }
+    .controls button { min-width:84px; }
+    .hint { color:#8d93a3; text-align:center; font:12px Arial,sans-serif; margin-top:12px; }
+    .boost { height:6px; background:#262a36; border-radius:9px; margin-top:8px; overflow:hidden; }
+    .boost span { display:block; height:100%; width:0; background:linear-gradient(90deg,#f6d54d,#ff7c27); }
+    @media(max-width:560px) { body{padding:10px} header{align-items:center} .sub{font-size:9px} .stat{min-width:72px;padding:7px} .stat strong{font-size:18px} }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>HEEF HUNTER</h1>
+      <div class="sub">DARK TRAP RUNNER<br>⚽ KÖNIGSBLAU EDITION</div>
+    </header>
+    <section class="hud" aria-label="Spielstand">
+      <div class="stat"><small>SCORE</small><strong id="score">0</strong></div>
+      <div class="stat"><small>BIER</small><strong id="beerCount">0 🍺</strong></div>
+      <div class="stat"><small>BEST</small><strong id="best">0</strong></div>
+      <div class="stat"><small>LEVEL</small><strong id="level">NÜCHTERN</strong></div>
+    </section>
+    <div class="gamebox">
+      <canvas id="game" width="900" height="440" aria-label="Heef Hunter Endless Runner"></canvas>
+      <div class="overlay" id="overlay">
+        <h2>HEEF HUNTER</h2>
+        <p>Sammle die grünen Bierflaschen 🍺<br>Spring über den DFB-Pokal 🏆<br>Die Kippen geben dir 5 Sekunden Doppelsprung-Power 🚬</p>
+        <button id="startBtn">START</button>
+      </div>
+    </div>
+    <div class="boost"><span id="boostBar"></span></div>
+    <div class="controls">
+      <button id="jumpBtn" aria-label="Springen">⬆ SPRING</button>
+      <button id="restartBtn" aria-label="Neustart">↻</button>
+    </div>
+    <div class="hint">PC: LEERTASTE / ↑ / W · Smartphone: tippen oder SPRING drücken</div>
+  </main>
+<script>
+(() => {
+  const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+  const W=900,H=440, ground=355;
+  const $ = id => document.getElementById(id);
+  let running=false, over=false, last=0, score=0, beers=0, best=Number(localStorage.getItem('hh8best')||0);
+  let speed=285, spawnBeer=1.5, spawnCig=5, spawnObstacle=1.2, boost=0, drunk=0, bubbleTimer=0;
+  let objects=[], particles=[], world=0;
+  const player={x:125,y:ground-72,w:48,h:72,vy:0,onGround:true,rotation:0};
+  $('best').textContent=best;
+  const levels=['NÜCHTERN','ANGEPINSELT','SCHWANKEND','BLAU','VOLL DABEI','HEEF-MODUS','ABSTURZGEFÄHRDET','KOMPLETT DICHT','ENDSTUFE','LEGENDE'];
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  function jump(){
+    if(!running) return;
+    if(player.onGround){player.vy=boost>0?-1400:-700;player.onGround=false;}
+    else if(boost>0 && player.vy> -500){player.vy=-1150;}
+  }
+  function start(){if(running)return; score=0;beers=0;speed=285;spawnBeer=1;spawnCig=5;spawnObstacle=1.2;boost=0;drunk=0;bubbleTimer=0;objects=[];particles=[];player.y=ground-player.h;player.vy=0;player.onGround=true;over=false;running=true;$('overlay').classList.add('hidden');updateHud();}
+  function endGame(){running=false;over=true;best=Math.max(best,Math.floor(score));localStorage.setItem('hh8best',best);$('best').textContent=best;$('overlay').innerHTML='<h2>GAME OVER</h2><p>Und wieder de Arsch voll bekomme<br>Score: '+Math.floor(score)+' · Bier: '+beers+'</p><button id="againBtn">NOCHMAL</button>';$('overlay').classList.remove('hidden');$('againBtn').addEventListener('click',start);}
+  function updateHud(){$('score').textContent=Math.floor(score);$('beerCount').textContent=beers+' 🍺';$('level').textContent=levels[Math.min(9,Math.floor(drunk))];$('boostBar').style.width=(boost/5*100)+'%';}
+  function add(type){objects.push({type,x:W+30,y:type==='beer'?ground-94:type==='cig'?ground-105:ground-65,phase:rand(0,6)});}
+  function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
+  function drawBackground(dt){
+    const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#111426');g.addColorStop(1,'#282033');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    // moon and distant skyline
+    ctx.fillStyle='#f4d36a';ctx.globalAlpha=.7;ctx.beginPath();ctx.arc(740,78,27,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+    for(let i=0;i<18;i++){let x=i*58-(world*.22%58),h=65+(i*37%100);rect(x,ground-h,43,h,'#171a2a');for(let yy=ground-h+12;yy<ground-12;yy+=19)for(let xx=x+8;xx<x+38;xx+=15)if((i+yy+xx)%3<1)rect(xx,yy,5,7,'#e4b94755');}
+    rect(0,ground,W,H-ground,'#111116');rect(0,ground,W,5,'#d7a82b');
+    for(let x=-(world%70);x<W;x+=70){rect(x,ground+25,35,3,'#45404b');}
+  }
+  function drawBottle(x,y){
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle='#0a6b3d';ctx.strokeStyle='#7ed39a';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(-12,0);ctx.lineTo(-11,-43);ctx.quadraticCurveTo(-11,-51,-7,-55);ctx.lineTo(-6,-76);ctx.lineTo(6,-76);ctx.lineTo(7,-55);ctx.quadraticCurveTo(12,-50,12,-43);ctx.lineTo(13,0);ctx.quadraticCurveTo(0,7,-12,0);ctx.fill();ctx.stroke();
+    rect(-7,-84,14,9,'#d9aa28');rect(-10,-34,20,25,'#f2d35b');ctx.fillStyle='#3d2607';ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText('BIER',0,-18);
+    ctx.restore();
+  }
+  function drawCigs(x,y,t){
+    ctx.save();ctx.translate(x,y+Math.sin(t*5)*4);
+    for(let i=0;i<3;i++){let xx=(i-1)*23;ctx.save();ctx.translate(xx,0);ctx.rotate((i-1)*-.08);
+      rect(-6,-60,12,60,'#f0e9d8');rect(-6,-60,12,13,'#b9783f');rect(-6,-3,12,3,'#d2c7b5');
+      ctx.fillStyle='#ff7a28';ctx.beginPath();ctx.arc(0,-62,5,0,Math.PI*2);ctx.fill();ctx.restore();}
+    ctx.restore();
+  }
+  function drawTrophy(x,y){
+    ctx.save();ctx.translate(x,y);ctx.fillStyle='#d9a51c';ctx.strokeStyle='#ffe27a';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-17,-62);ctx.lineTo(17,-62);ctx.lineTo(13,-27);ctx.quadraticCurveTo(0,-7,-13,-27);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(-19,-48,12,-1.2,1.2);ctx.arc(19,-48,12,1.9,4.35);ctx.stroke();rect(-5,-19,10,12,'#b77a12');rect(-17,-7,34,7,'#e8bd3e');ctx.restore();
+  }
+  function drawPlayer(){
+    ctx.save();ctx.translate(player.x+24,player.y+36);ctx.rotate(player.rotation);
+    // legs
+    rect(-15,20,11,22,'#20202a');rect(5,20,11,22,'#20202a');rect(-18,40,17,7,'#f2f2f2');rect(4,40,17,7,'#f2f2f2');
+    // Schalke shirt
+    rect(-20,-8,40,32,'#0876d1');rect(-20,-8,6,32,'#f4f4f4');rect(14,-8,6,32,'#f4f4f4');
+    ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillText('04',0,13);
+    // arms, head
+    rect(-29,-4,9,24,'#e3b18d');rect(20,-4,9,24,'#e3b18d');
+    ctx.fillStyle='#e6b994';ctx.beginPath();ctx.arc(0,-23,18,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#35251e';ctx.beginPath();ctx.arc(0,-32,18,Math.PI,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#b83232';ctx.beginPath();ctx.arc(-12,-19,5,0,Math.PI*2);ctx.arc(12,-19,5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#171313';ctx.beginPath();ctx.arc(-6,-24,2,0,Math.PI*2);ctx.arc(7,-24,2,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#5d2828';ctx.lineWidth=2;ctx.beginPath();ctx.arc(1,-15,6,.2,2.7);ctx.stroke();
+    if(drunk>1){ctx.fillStyle='#ffe45e';ctx.font='16px Arial';ctx.fillText(drunk>5?'💫':'✦',-23,-45);}
+    ctx.restore();
+  }
+  function speechBubble(){
+    if(bubbleTimer<=0)return;
+    const alpha=Math.min(1,bubbleTimer/.35);ctx.globalAlpha=alpha;
+    ctx.fillStyle='#fff3c4';ctx.strokeStyle='#17131b';ctx.lineWidth=4;
+    ctx.beginPath();ctx.roundRect(360,80,330,66,15);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(420,145);ctx.lineTo(400,165);ctx.lineTo(455,145);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#241a14';ctx.font='bold 25px Arial';ctx.textAlign='center';ctx.fillText('Der hat doch die Heef',525,121);
+    ctx.globalAlpha=1;
+  }
+  function frame(ts){
+    const dt=Math.min(.032,(ts-last)/1000||0);last=ts;
+    drawBackground(dt);
+    if(running){
+      world+=speed*dt;score+=dt*10;speed=Math.min(405,285+score*.012);
+      if(boost>0)boost=Math.max(0,boost-dt);
+      if(bubbleTimer>0)bubbleTimer-=dt;
+      player.vy+=1900*dt;player.y+=player.vy*dt;
+      if(player.y>=ground-player.h){player.y=ground-player.h;player.vy=0;player.onGround=true;}
+      player.rotation=player.onGround?Math.sin(ts/95)*Math.min(.08,drunk*.009):-.08;
+      spawnBeer-=dt;spawnCig-=dt;spawnObstacle-=dt;
+      if(spawnBeer<=0){add('beer');spawnBeer=rand(3.2,4.5)*(285/speed);}
+      if(spawnCig<=0){add('cig');spawnCig=rand(7,10)*(285/speed);}
+      if(spawnObstacle<=0){add('trophy');spawnObstacle=rand(1.7,2.6)*(285/speed);}
+      objects.forEach(o=>o.x-=speed*dt);
+      objects=objects.filter(o=>o.x>-80);
+      for(const o of objects){
+        const px=player.x+24, py=player.y+36;
+        if(Math.abs(o.x-px)<(o.type==='trophy'?37:26) && Math.abs(o.y+25-py)<(o.type==='trophy'?55:65)){
+          if(o.type==='trophy'){endGame();break;}
+          if(o.type==='beer'){beers++;score+=100;drunk=Math.min(9,drunk+1);bubbleTimer=beers%5===0?3.2:bubbleTimer;o.type='gone';}
+          if(o.type==='cig'){score+=50;boost=5;o.type='gone';}
+        }
+      }
+      objects=objects.filter(o=>o.type!=='gone');
+      updateHud();
+    }
+    for(const o of objects){if(o.type==='beer')drawBottle(o.x,o.y);if(o.type==='cig')drawCigs(o.x,o.y,ts/1000);if(o.type==='trophy')drawTrophy(o.x,o.y);}
+    drawPlayer();speechBubble();
+    requestAnimationFrame(frame);
+  }
+  $('startBtn').addEventListener('click',start);
+  $('jumpBtn').addEventListener('click',jump);
+  $('restartBtn').addEventListener('click',()=>{running=false;start();});
+  canvas.addEventListener('pointerdown',jump);
+  window.addEventListener('keydown',e=>{if(['Space','ArrowUp','KeyW'].includes(e.code)){e.preventDefault();if(!running&&!over)start();else jump();}});
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
